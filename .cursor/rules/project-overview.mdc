@@ -1,0 +1,195 @@
+---
+description: Project overview and architecture for the ELA AI RAG system
+alwaysApply: true
+---
+
+# ELA AI - RAG System
+
+A Retrieval-Augmented Generation (RAG) system that ingests content from multiple sources and lets users ask questions grounded in that content.
+
+## Purpose
+
+Users provide content through various input methods (web URLs, document uploads, etc.). The system ingests, chunks, and embeds the content into a vector store, then exposes a chat interface where users can ask questions and get answers grounded in the ingested data.
+
+Primary use case: scraping and querying large documentation sites (e.g., Uplynk docs with hundreds of pages).
+
+## Layer Architecture
+
+The system follows a three-layer architecture:
+
+1. **Next.js Frontend (UI)** — React components, pages, user interactions. Never calls FastAPI directly.
+2. **Next.js API Routes (Middle Layer)** — Acts as a BFF (Backend-For-Frontend). All frontend requests go through Next.js API routes, which then call FastAPI. This layer handles auth, request shaping, and keeps FastAPI URLs hidden from the browser.
+3. **FastAPI Backend (Core)** — All business logic: scraping, ingestion, RAG pipeline, LLM calls. Only exposed to the Next.js server, not to the browser.
+
+```mermaid
+flowchart LR
+    Browser[Browser] -->|"fetch(/api/...)"| NextAPI[Next.js API Routes]
+    NextAPI -->|"HTTP call"| FastAPI[FastAPI Backend]
+    FastAPI --> VectorDB[Vector Store]
+    FastAPI --> LLM[LLM Provider]
+```
+
+**Rules:**
+- Frontend components must only call Next.js API routes (`/api/...`), never FastAPI directly.
+- Next.js API routes forward requests to FastAPI and return responses to the frontend.
+- FastAPI base URL is configured via `FASTAPI_URL` in the Next.js server environment (not `NEXT_PUBLIC_`, since the browser should never see it).
+
+## Architecture Diagram
+
+```mermaid
+flowchart TB
+    subgraph inputSources [Input Sources]
+        WebURL[Web URLs]
+        DocUpload["Document Upload (future)"]
+        OtherSources["Other Sources (future)"]
+    end
+
+    subgraph nextjsFrontend [Next.js - Frontend UI]
+        SourceMgmt[Source Management UI]
+        ChatUI[Chat Interface]
+    end
+
+    subgraph nextjsAPI [Next.js - API Routes / Middle Layer]
+        BFF[BFF API Routes]
+    end
+
+    subgraph fastAPIBackend [FastAPI - Backend]
+        CoreAPI[Core API]
+
+        subgraph ingestion [Ingestion Pipeline]
+            Scraper[Web Scraper / Crawler]
+            DocParser["Doc Parser (future)"]
+            Chunker[Chunker]
+            Embedder[Embedding Generator]
+        end
+
+        subgraph ragPipeline [RAG Pipeline]
+            QueryProcessor[Query Processor]
+            Retriever[Similarity Search]
+            ResponseGen[Response Generator]
+        end
+    end
+
+    subgraph storage [Storage]
+        VectorDB[Vector Store]
+        MetadataDB["Metadata Store (source tracking)"]
+    end
+
+    LLM[LLM Provider]
+
+    WebURL --> SourceMgmt
+    DocUpload --> SourceMgmt
+    OtherSources --> SourceMgmt
+
+    SourceMgmt --> BFF
+    ChatUI --> BFF
+    BFF --> CoreAPI
+
+    CoreAPI --> Scraper
+    CoreAPI --> DocParser
+    Scraper --> Chunker
+    DocParser --> Chunker
+    Chunker --> Embedder
+    Embedder --> VectorDB
+    Embedder --> MetadataDB
+
+    CoreAPI --> QueryProcessor
+    QueryProcessor --> Retriever
+    Retriever --> VectorDB
+    Retriever --> ResponseGen
+    ResponseGen --> LLM
+    LLM --> ResponseGen
+    ResponseGen --> CoreAPI
+    CoreAPI --> BFF
+```
+
+## Ingestion Flow
+
+```mermaid
+flowchart LR
+    Input[User provides source] --> Validate[Validate input type]
+    Validate --> Scrape[Scrape / Parse content]
+    Scrape --> Clean[Clean and extract text]
+    Clean --> Chunk[Split into chunks]
+    Chunk --> Embed[Generate embeddings]
+    Embed --> Store[Store in vector DB]
+    Store --> Index[Index metadata]
+    Index --> Ready[Ready for queries]
+```
+
+## Query Flow
+
+```mermaid
+flowchart LR
+    Question[User asks question] --> EmbedQ[Embed question]
+    EmbedQ --> Search[Similarity search]
+    Search --> TopK[Retrieve top-K chunks]
+    TopK --> Context[Build context from chunks]
+    Context --> Prompt[Construct prompt]
+    Prompt --> LLMCall[Send to LLM]
+    LLMCall --> Answer[Return grounded answer]
+    Answer --> Sources[Include source references]
+```
+
+## Input Sources
+
+| Source | Status | Description |
+|--------|--------|-------------|
+| Web URLs | Phase 1 | Crawl documentation sites, follow internal links, extract text |
+| Document upload | Future | PDF, DOCX, TXT, Markdown file uploads |
+| Other sources | Future | API docs (OpenAPI/Swagger), Git repos, Confluence, Notion, etc. |
+
+## Project Structure
+
+```
+rag-stack/
+├── backend-fastapi/           # Main backend — FastAPI (ingestion, RAG pipeline, API)
+├── frontend-nextjs/           # Main frontend — Next.js (source management + chat UI)
+├── practise-backend-fastapi/  # Learning/reference — FastAPI experiments
+└── practise-frontend-nextjs/  # Learning/reference — Next.js experiments
+```
+
+## Key Concepts
+
+- Must handle **large documentation sites** with hundreds of pages, not single documents.
+- Scraping is configurable: provide a root URL and the crawler follows internal links.
+- Chunking preserves document structure (headings, code blocks, tables).
+- Vector store supports filtering by source/domain to query specific documentation sets.
+- Input sources are pluggable: web scraping is the first, but the architecture supports adding new source types without changing the core pipeline.
+
+## Tech Stack
+
+- **Backend**: Python, FastAPI
+- **Frontend**: TypeScript, Next.js (App Router)
+- **Scraping**: To be determined (e.g., BeautifulSoup, Scrapy, Playwright for JS-rendered pages)
+- **Embeddings**: To be determined (e.g., OpenAI, Sentence Transformers)
+- **Vector Store**: To be determined (e.g., ChromaDB, Pinecone, Weaviate)
+- **LLM**: To be determined (e.g., OpenAI GPT, Anthropic Claude)
+
+## Configuration Guidelines
+
+All configurable values (API keys, model names, chunk sizes, vector DB settings, etc.) must live in config files or environment variables — never hardcoded.
+
+- **Backend**: Use a `.env` file for secrets and a `config.py` (or `config.yaml`) for application settings. Load via Pydantic `BaseSettings` or similar.
+- **Frontend**: Use `.env.local` for secrets, `NEXT_PUBLIC_` prefixed vars for client-side values.
+
+### Expected config values
+
+| Category | Config key | Example values | Location |
+|----------|-----------|----------------|----------|
+| LLM | `LLM_PROVIDER` | `openai`, `anthropic`, `ollama` | backend `.env` |
+| LLM | `LLM_MODEL` | `gpt-4o`, `claude-sonnet-4-20250514`, `llama3` | backend `.env` |
+| LLM | `LLM_API_KEY` | `sk-...` | backend `.env` |
+| Embeddings | `EMBEDDING_PROVIDER` | `openai`, `sentence-transformers`, `cohere` | backend `.env` |
+| Embeddings | `EMBEDDING_MODEL` | `text-embedding-3-small`, `all-MiniLM-L6-v2` | backend `.env` |
+| Vector Store | `VECTOR_STORE_PROVIDER` | `chromadb`, `pinecone`, `weaviate`, `qdrant` | backend `.env` |
+| Vector Store | `VECTOR_STORE_URL` | `http://localhost:8000`, `https://xxx.pinecone.io` | backend `.env` |
+| Chunking | `CHUNK_SIZE` | `500`, `1000`, `1500` (tokens) | backend config |
+| Chunking | `CHUNK_OVERLAP` | `50`, `100`, `200` (tokens) | backend config |
+| Scraping | `SCRAPE_MAX_DEPTH` | `3`, `5`, `10` (link depth) | backend config |
+| Scraping | `SCRAPE_CONCURRENCY` | `5`, `10` (parallel requests) | backend config |
+| Scraping | `SCRAPE_DELAY_MS` | `500`, `1000` (politeness delay) | backend config |
+| Retrieval | `TOP_K_RESULTS` | `3`, `5`, `10` (chunks to retrieve) | backend config |
+| Frontend | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | frontend `.env.local` |
+
+When adding a new configurable value, always add it to the config file with comment explaining what the config does with a sensible default and document it in this table.
