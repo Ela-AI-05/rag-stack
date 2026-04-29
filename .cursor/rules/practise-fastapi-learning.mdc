@@ -1,0 +1,33 @@
+---
+description: Auto-update learning docs when working in practise-backend-fastapi
+globs: practise-backend-fastapi/**/*.py
+alwaysApply: false
+---
+
+# Practise FastAPI - Learning Docs
+
+When making code changes in `practise-backend-fastapi/`, update the learning docs in `practise-backend-fastapi/learning/`.
+
+## Rules
+
+1. After completing a code change that introduces a new concept, pattern, or API feature, **tell the user** what you plan to add/update in the learning docs and which file it would go in. Wait for approval before making any changes to the learning folder.
+2. Learning docs are numbered markdown files: `01-topic.md`, `02-topic.md`, etc.
+3. Each file covers one topic. Subtopics are headed `## N.1`, `## N.2`, etc.
+4. Keep explanations minimal -- bullet points with only necessary context, no filler.
+5. Include small, focused code snippets showing the exact pattern used.
+6. Do not duplicate content already covered in an existing learning file.
+7. If a change extends an existing topic, append to that file rather than creating a new one.
+8. Before updating, read the existing learning files to understand what's already documented.
+9. After updating a learning doc, also update `00-progress.md` -- check off any topics now covered in code, and note which learning doc covers it (e.g. `→ 04`). If a new topic was practiced that isn't listed, add it under the appropriate difficulty level.
+10. Difficulty levels in `00-progress.md`: **Easy** = single concept, few lines of code. **Medium** = combines multiple concepts or requires understanding of FastAPI internals. **Hard** = production concerns, external integrations, infrastructure.
+
+## Style
+
+- Point-by-point, not paragraphs
+- Code snippets should be short (5-15 lines max)
+- Each bullet explains one thing the code demonstrates
+- No vague comments like "this is useful" -- say what it does and why
+
+## Existing files
+
+Check `practise-backend-fastapi/learning/` for current files before adding new ones.

@@ -1,0 +1,48 @@
+---
+description: Coding conventions for the main backend-fastapi project
+globs: backend-fastapi/**/*.py
+alwaysApply: false
+---
+
+# Backend FastAPI - Conventions
+
+See `backend-fastapi/docs/adr/001-four-layer-architecture.md` for the full architecture decision record.
+
+## Architecture: 4-Layer, Feature-based
+
+Every feature gets its own folder with 5 files:
+
+```
+app/<feature>/
+├── router.py          # HTTP in/out, decorated functions
+├── service.py         # orchestration, class-based
+├── domain.py          # pure business logic, functions only
+├── repository.py      # data access, class-based
+└── schemas.py         # Pydantic models (request/response/internal)
+```
+
+## Layer Rules
+
+- Router never imports domain or repository directly
+- Service never constructs HTTP responses
+- Domain never does I/O (no DB, no HTTP, no await on external calls)
+- Repository never validates data -- that's domain's job
+
+## Class vs Function
+
+- **Classes** for Service and Repository (they hold state/dependencies)
+- **Functions** for Domain (pure logic, no state)
+- **Functions** for Router (FastAPI convention)
+- **Classes** for Schemas (Pydantic BaseModel)
+
+## `__init__.py` Files
+
+- Every package folder must have an `__init__.py`
+- Use re-exports for cleaner imports, with a comment explaining it's for learning:
+  `# Just for learning how to re-export things we re-export here, otherwise this file can be empty just to convert this folder to a package`
+- Example re-export: `from app.weburls.router import router`
+
+## Shared Infrastructure
+
+- `app/core/` for config, logging, shared utilities
+- `app/db/` for database connection and base models (when added)
